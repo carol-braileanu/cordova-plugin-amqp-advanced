@@ -18,18 +18,15 @@ import android.text.TextUtils;
 import android.util.Log;
 
 import org.amqp.notification.PushNotification;
-import org.amqp.notification.PushManager;
 import android.util.Pair;
 import com.rabbitmq.client.Channel;
 
 public class Push extends CordovaPlugin {
 	public static CallbackContext clbContext;
-	private PushManager manager;
 	public static boolean inPause;
 	public static String notificationEventListener;
 	public static CordovaInterface cordovaImpl;
 	public static CordovaWebView cordovaWebView;
-	private static List<PushNotification> cachedNnotifications = new ArrayList<PushNotification>();
 
 	public static final String TAG = "Push";
 	private NotificationService notificationService;
@@ -125,17 +122,6 @@ public class Push extends CordovaPlugin {
 
 						Log.e("RabbitMQ - Push INIT", "Initialization complete");
 
-						this.manager = new PushManager(cordova.getActivity(), this);
-
-						// check if action is init
-						// check if something exists in cache
-						if (!cachedNnotifications.isEmpty()) {
-							for (PushNotification notification : cachedNnotifications) {
-								Log.d(Push.TAG, "RabbitMQ - Push - Processing cached push: " + notification.toString());
-								proceedNotification(notification);
-							}
-							cachedNnotifications.clear();
-						}
 						notificationService.connect(args.getJSONObject(0).getJSONObject("configuration"));
 						callbackContext.success();
 					} catch (JSONException e) {

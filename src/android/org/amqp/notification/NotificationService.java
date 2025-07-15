@@ -1,6 +1,5 @@
 package org.amqp.notification;
 
-import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.os.IBinder;
@@ -20,30 +19,13 @@ import java.io.*;
 import java.util.List;
 import android.util.Pair;
 
-public class NotificationService extends Service {
+public class NotificationService {
 
     protected Thread amqpThread;
     protected static Connection connection;
     private Channel temporaryChannel;
     private Channel channel;
     private static Context serviceContext;
-
-    @Override
-    public void onCreate() {
-        super.onCreate();
-        serviceContext = this; // Init the context
-        Log.e("NotificationService", "Service context initialized.");
-    }
-
-    @Override
-    public int onStartCommand(Intent intent, int flags, int startId) {
-        Log.e("NotificationService", "Service started with onStartCommand.");
-        if (serviceContext == null) {
-            serviceContext = this;
-            Log.e("NotificationService", "Service context initialized in onStartCommand.");
-        }
-        return START_REDELIVER_INTENT;
-    }
 
     protected void connect(JSONObject config) throws JSONException, IOException {
                 ConnectionFactory factory = new ConnectionFactory();
@@ -119,32 +101,4 @@ public class NotificationService extends Service {
             this.connection.close();
     }
 
-    @Override
-    public void onDestroy() {
-        amqpThread = null;
-        try {
-            if (connection != null && connection.isOpen())
-                this.connection.close();
-        } catch(IOException ex) {}
-        super.onDestroy();
-    }
-
-    class IncomingHandler extends Handler {
-        @Override
-        public void handleMessage(Message msg) {
-            switch (msg.what) {
-                case 1:
-                    break;
-                default:
-                    super.handleMessage(msg);
-            }
-        }
-    }
-
-    final Messenger mMessenger = new Messenger(new IncomingHandler());
-
-    @Override
-    public IBinder onBind(Intent intent) {
-        return mMessenger.getBinder();
-    }
 }

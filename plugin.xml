@@ -19,24 +19,10 @@
       </feature>
     </config-file>
     <source-file src="src/android/org/amqp/notification/Push.java" target-dir="src/org/amqp/notification/cordova" />
-    <source-file src="src/android/org/amqp/notification/PushManager.java" target-dir="src/org/amqp/notification/cordova" />
     <source-file src="src/android/org/amqp/notification/PushNotification.java" target-dir="src/org/amqp/notification/cordova" />
-    <source-file src="src/android/org/amqp/notification/PushReceiver.java" target-dir="src/org/amqp/notification/cordova" />
-     
     <source-file src="src/android/org/amqp/notification/NotificationService.java" target-dir="src/org/amqp/notification/cordova" />
     <lib-file src="src/android/libs/amqp-client-5.24.0.jar" />
     <lib-file src="src/android/libs/slf4j-api-1.7.32.jar" />
-    <config-file target="AndroidManifest.xml" parent="/*">
-      <uses-permission android:name="android.permission.INTERNET" />
-    </config-file>
-    <config-file target="AndroidManifest.xml" parent="/manifest/application">
-        <service android:exported="false" android:name="org.amqp.notification.NotificationService" />
-        <receiver android:exported="false" android:name="org.amqp.notification.PushReceiver">
-            <intent-filter>
-                <action android:name="org.amqp.notification.push.intent.action" />
-            </intent-filter>
-        </receiver>
-    </config-file>
   </platform>
   <!-- iOS -->
   <platform name="ios">
