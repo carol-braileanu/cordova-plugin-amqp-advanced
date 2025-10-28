@@ -62,6 +62,9 @@ public class Push extends CordovaPlugin {
 					} catch (IOException e) {
 						e.printStackTrace();
 						callbackContext.error(e.getMessage());
+					} catch (Exception e) {
+						e.printStackTrace();
+						callbackContext.error(e.getMessage());
 					}
 				});
 
@@ -79,33 +82,46 @@ public class Push extends CordovaPlugin {
 					} catch (IOException e) {
 						e.printStackTrace();
 						callbackContext.error(e.getMessage());
+					} catch (Exception e) {
+						e.printStackTrace();
+						callbackContext.error(e.getMessage());
 					}
 				});
 				return true;
 			}
 
 			if ("sendAck".equals(action)) {
-				try {
-					notificationService.sendAck(args.getLong(0));
-					callbackContext.success();
-				} catch (JSONException e) {
-					e.printStackTrace();
-					callbackContext.error(e.getMessage());
-				} catch (IOException e) {
-					e.printStackTrace();
-					callbackContext.error(e.getMessage());
-				}
+				this.cordova.getThreadPool().execute(() -> {
+					try {
+						notificationService.sendAck(args.getLong(0));
+						callbackContext.success();
+					} catch (JSONException e) {
+						e.printStackTrace();
+						callbackContext.error(e.getMessage());
+					} catch (IOException e) {
+						e.printStackTrace();
+						callbackContext.error(e.getMessage());
+					} catch (Exception e) {
+							e.printStackTrace();
+							callbackContext.error(e.getMessage());
+					}
+				});
 				return true;
 			}
 
 			if ("closeConnection".equals(action)) {
-				try {
-					notificationService.closeConnection();
-					callbackContext.success();
-				} catch (IOException e) {
-					e.printStackTrace();
-					callbackContext.error(e.getMessage());
-				}
+				this.cordova.getThreadPool().execute(() -> {
+					try {
+						notificationService.closeConnection();
+						callbackContext.success();
+					} catch (IOException e) {
+						e.printStackTrace();
+						callbackContext.error(e.getMessage());
+					} catch (Exception e) {
+							e.printStackTrace();
+							callbackContext.error(e.getMessage());
+					}
+				});
 
 				return true;
 			}
@@ -130,6 +146,9 @@ public class Push extends CordovaPlugin {
 					} catch (IOException e) {
 						e.printStackTrace();
 						callbackContext.error(e.getMessage());
+					} catch (Exception e) {
+							e.printStackTrace();
+							callbackContext.error(e.getMessage());
 					}
 				});
 				return true;
