@@ -17,14 +17,16 @@ import org.json.JSONObject;
 import org.json.JSONException;
 import java.io.*;
 import java.util.List;
+import java.util.Hashtable;
 import android.util.Pair;
 
 public class NotificationService {
 
     protected Thread amqpThread;
-    protected static Connection connection;
+    protected static Connection sendConnection;
+    protected static Connection receiveConnection;
     private Channel temporaryChannel;
-    private Channel channel;
+    private Hashtable<string, Channel> receiveChannel;
     private static Context serviceContext;
 
     protected void connect(JSONObject config) throws JSONException, IOException {
@@ -44,17 +46,24 @@ public class NotificationService {
                     connection.close();
 
                     try {
-                connection = factory.newConnection();
+                        sendConnection = factory.newConnection();
+                        receiveConnection = factory.newConnection();
                     } catch (TimeoutException e) {
                         e.printStackTrace();
                         throw new IOException(e.getMessage());
                     }
 
-                this.channel = connection.createChannel();
-                this.channel.basicQos(1);
                 Log.e("RabbitMQ", "Connection established");
 
-                connection.addShutdownListener(cause -> {
+                sendConnection.addShutdownListener(cause -> {
+                    if (!cause.isInitiatedByApplication()) {
+                        Log.e("RabbitMQ", "Connection lost: " + cause.getMessage());
+                        String js = "window.push.onConnectionLost()";
+                        Push.cordovaWebView.sendJavascript("javascript:" + js);
+                    }
+                });
+                
+                receiveConnection.addShutdownListener(cause -> {
                     if (!cause.isInitiatedByApplication()) {
                         Log.e("RabbitMQ", "Connection lost: " + cause.getMessage());
                         String js = "window.push.onConnectionLost()";
@@ -65,40 +74,57 @@ public class NotificationService {
     }
 
     public void listenQueue(String queueName) throws JSONException, IOException {
-                if (connection == null || !connection.isOpen()) {
+                if (receiveConnection == null || !receiveConnection.isOpen()) {
                     throw new IOException("Connection is not open");
                 }
 
                 Log.e("RabbitMQ Message", "Consumer cancelled: consumer_" + queueName);
 
-                channel.basicConsume(queueName, false, "consumer_" + queueName, new DefaultConsumer(channel) {
-                    @Override
-                    public void handleDelivery(String consumerTag, Envelope envelope, AMQP.BasicProperties properties,
-                            byte[] body) throws IOException {
+                try {
+                    Channel ch = this.receiveChannels.get(queueName);
+                    ch.basicQos(1);
+                    ch.basicConsume(queueName, false, "consumer_" + queueName, new DefaultConsumer(channel) {
+                        @Override
+                        public void handleDelivery(String consumerTag, Envelope envelope, AMQP.BasicProperties properties,
+                                byte[] body) throws IOException {
 
-                        Push.proceedNotification(new PushNotification(new String(body), envelope.getDeliveryTag()));
-                    }
-                });
+                            Push.proceedNotification(new PushNotification(new String(body), envelope.getDeliveryTag()));
+                        }
+                    }); 
+                } catch (Exception ex) {
+                    this.receiveChannels.put("channel_" + queueName, connection.createChannel());
+                    this.listenQueue(queueName);
+                }
 
                 Log.e("RabbitMQ", "Listening on queue: " + queueName);
 
     }
 
-    public void sendAck(long deliveryTag) throws IOException {
-        channel.basicAck(deliveryTag, false);
+    public void sendAck(long deliveryTag, string queueName) throws IOException {
+        Channel ch = this.receiveChannels.get(queueName);
+        ch.basicAck(deliveryTag, false);
+    }
+
+    public void sendReject(long deliveryTag, string queueName) throws IOException {
+        Channel ch = this.receiveChannels.get(queueName);
+        ch.basicReject(deliveryTag, true);
     }
 
     public void sendMessage(String message, String exchange, String routingKey) throws IOException {
-            if (connection == null || !connection.isOpen()) {
+            if (sendConnection == null || !sendConnection.isOpen()) {
                 throw new IOException("Connection is not open");
             }
-
+            Channel channel = this.sendConnection.createChannel();
             channel.basicPublish(exchange, routingKey, null, message.getBytes("utf-8"));
+            channel.close();
     }
 
     public void closeConnection() throws IOException {
-        if (connection != null && connection.isOpen())
-            this.connection.close();
+        if (sendConnection != null && sendConnection.isOpen())
+            this.sendConnection.close();
+
+        if (receiveConnection != null && receiveConnection.isOpen())
+            this.receiveConnection.close();
     }
 
 }

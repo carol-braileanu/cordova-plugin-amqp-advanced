@@ -93,7 +93,26 @@ public class Push extends CordovaPlugin {
 			if ("sendAck".equals(action)) {
 				this.cordova.getThreadPool().execute(() -> {
 					try {
-						notificationService.sendAck(args.getLong(0));
+						notificationService.sendAck(args.getLong(0), args.getString(1));
+						callbackContext.success();
+					} catch (JSONException e) {
+						e.printStackTrace();
+						callbackContext.error(e.getMessage());
+					} catch (IOException e) {
+						e.printStackTrace();
+						callbackContext.error(e.getMessage());
+					} catch (Exception e) {
+							e.printStackTrace();
+							callbackContext.error(e.getMessage());
+					}
+				});
+				return true;
+			}
+
+			if ("sendReject".equals(action)) {
+				this.cordova.getThreadPool().execute(() -> {
+					try {
+						notificationService.sendReject(args.getLong(0), args.getString(1));
 						callbackContext.success();
 					} catch (JSONException e) {
 						e.printStackTrace();

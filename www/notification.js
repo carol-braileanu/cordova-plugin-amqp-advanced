@@ -47,13 +47,22 @@
                 [message, exchange, routingKey]
             ));
         },
-        sendAck: function(tag) {
+        sendAck: function(tag, queueName) {
             return new Promise((resolve, reject) => cordova.exec(
                 resolve,
                 reject,
                 "Push",
                 "sendAck",
-                [tag]
+                [tag, queueName]
+            ));
+        },
+        sendReject: function(tag, queueName) {
+            return new Promise((resolve, reject) => cordova.exec(
+                resolve,
+                reject,
+                "Push",
+                "sendReject",
+                [tag, queueName]
             ));
         },
         closeConnection: function(tag) {
