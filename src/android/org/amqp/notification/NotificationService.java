@@ -26,7 +26,7 @@ public class NotificationService {
     protected static Connection sendConnection;
     protected static Connection receiveConnection;
     private Channel temporaryChannel;
-    private Hashtable<string, Channel> receiveChannel;
+    private Hashtable<String, Channel> receiveChannels;
     private static Context serviceContext;
 
     protected void connect(JSONObject config) throws JSONException, IOException {
@@ -42,16 +42,18 @@ public class NotificationService {
                 factory.setHandshakeTimeout(5000);
                 factory.setRequestedHeartbeat(30);
                 factory.setNetworkRecoveryInterval(5000);
-                if (connection!=null && connection.isOpen())
-                    connection.close();
+                if (sendConnection!=null && sendConnection.isOpen())
+                    sendConnection.close();
+                if (receiveConnection!=null && receiveConnection.isOpen())
+                    receiveConnection.close();
 
-                    try {
-                        sendConnection = factory.newConnection();
-                        receiveConnection = factory.newConnection();
-                    } catch (TimeoutException e) {
-                        e.printStackTrace();
-                        throw new IOException(e.getMessage());
-                    }
+                try {
+                    sendConnection = factory.newConnection();
+                    receiveConnection = factory.newConnection();
+                } catch (TimeoutException e) {
+                    e.printStackTrace();
+                    throw new IOException(e.getMessage());
+                }
 
                 Log.e("RabbitMQ", "Connection established");
 
@@ -81,9 +83,9 @@ public class NotificationService {
                 Log.e("RabbitMQ Message", "Consumer cancelled: consumer_" + queueName);
 
                 try {
-                    Channel ch = this.receiveChannels.get(queueName);
+                    Channel ch = this.receiveChannels.get("channel_" + queueName);
                     ch.basicQos(1);
-                    ch.basicConsume(queueName, false, "consumer_" + queueName, new DefaultConsumer(channel) {
+                    ch.basicConsume(queueName, false, "consumer_" + queueName, new DefaultConsumer(ch) {
                         @Override
                         public void handleDelivery(String consumerTag, Envelope envelope, AMQP.BasicProperties properties,
                                 byte[] body) throws IOException {
@@ -92,25 +94,29 @@ public class NotificationService {
                         }
                     }); 
                 } catch (Exception ex) {
-                    this.receiveChannels.put("channel_" + queueName, connection.createChannel());
+                    ex.printStackTrace();
+                    if (this.receiveChannels == null) 
+                        this.receiveChannels = new Hashtable<String, Channel>();
+                    this.receiveChannels.put("channel_" + queueName, receiveConnection.createChannel());
                     this.listenQueue(queueName);
+                    return;
                 }
 
                 Log.e("RabbitMQ", "Listening on queue: " + queueName);
 
     }
 
-    public void sendAck(long deliveryTag, string queueName) throws IOException {
-        Channel ch = this.receiveChannels.get(queueName);
+    public void sendAck(long deliveryTag, String queueName) throws IOException {
+        Channel ch = this.receiveChannels.get("channel_" + queueName);
         ch.basicAck(deliveryTag, false);
     }
 
-    public void sendReject(long deliveryTag, string queueName) throws IOException {
-        Channel ch = this.receiveChannels.get(queueName);
+    public void sendReject(long deliveryTag, String queueName) throws IOException {
+        Channel ch = this.receiveChannels.get("channel_" + queueName);
         ch.basicReject(deliveryTag, true);
     }
 
-    public void sendMessage(String message, String exchange, String routingKey) throws IOException {
+    public void sendMessage(String message, String exchange, String routingKey) throws IOException, TimeoutException {
             if (sendConnection == null || !sendConnection.isOpen()) {
                 throw new IOException("Connection is not open");
             }
