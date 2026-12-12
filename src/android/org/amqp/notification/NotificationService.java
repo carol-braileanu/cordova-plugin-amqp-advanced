@@ -121,7 +121,7 @@ public class NotificationService {
                 throw new IOException("Connection is not open");
             }
             Channel channel = this.sendConnection.createChannel();
-            channel.basicPublish(exchange, routingKey, null, message.getBytes("utf-8"));
+            channel.basicPublish(exchange, routingKey, MessageProperties.PERSISTENT_BASIC, message.getBytes("utf-8"));
             channel.close();
     }
 
