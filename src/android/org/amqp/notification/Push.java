@@ -205,31 +205,23 @@ public class Push extends CordovaPlugin {
 		if (null != extras) {
 			if (null != cordovaWebView) {
 				try {
-					// check if is valid JSON
 					String message = extras.content; // message String
-					String js;
-
-					if (isJsonValid(message)) {
-						// if JSON, send it directly
-						js = "window.push.listenerCallback(" + extras.deliveryTag + ", " + extras.content + ")";
-					} else {
-						js = "window.push.listenerCallback(" + extras.deliveryTag + ", \"" + extras.content.replace("\"", "\\\"") + "\")";
+					String arg;
+					try {
+						// Re-serialized: strict JSON, and nothing after the object survives.
+						arg = new JSONObject(message).toString();
+					} catch (JSONException ex) {
+						// Not a JSON object: pass it as a JS string literal, everything escaped.
+						arg = JSONObject.quote(message);
 					}
+					// Allowed in JSON strings, but line breaks to JS engines older than ES2019.
+					arg = arg.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
 
-					cordovaWebView.sendJavascript(js);
+					cordovaWebView.sendJavascript("window.push.listenerCallback(" + extras.deliveryTag + ", " + arg + ")");
 				} catch (Exception e) {
 					Log.e("RabbitMQ -JScript Push", "Error while sending notification", e);
 				}
 			}
-		}
-	}
-
-	private static boolean isJsonValid(String json) {
-		try {
-			new JSONObject(json);
-			return true;
-		} catch (JSONException ex) {
-			return false;
 		}
 	}
 

@@ -18,6 +18,8 @@ import org.json.JSONException;
 import java.io.*;
 import java.util.List;
 import java.util.Hashtable;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import android.util.Pair;
 
 public class NotificationService {
@@ -27,6 +29,10 @@ public class NotificationService {
     protected static Connection receiveConnection;
     private Channel temporaryChannel;
     private Hashtable<String, Channel> receiveChannels;
+    // JS gets a delivery id instead of the raw delivery tag. A tag only means something on the channel that
+    // delivered it, so the ack goes back to that channel, never to a newer one opened after a reconnect.
+    private static final AtomicLong nextDeliveryId = new AtomicLong();
+    private final ConcurrentHashMap<Long, Pair<Channel, Long>> deliveries = new ConcurrentHashMap<>();
     private static Context serviceContext;
 
     protected void connect(JSONObject config) throws JSONException, IOException {
@@ -46,6 +52,7 @@ public class NotificationService {
                     sendConnection.close();
                 if (receiveConnection!=null && receiveConnection.isOpen())
                     receiveConnection.close();
+                deliveries.clear();
 
                 try {
                     sendConnection = factory.newConnection();
@@ -90,9 +97,21 @@ public class NotificationService {
                         public void handleDelivery(String consumerTag, Envelope envelope, AMQP.BasicProperties properties,
                                 byte[] body) throws IOException {
 
-                            Push.proceedNotification(new PushNotification(new String(body), envelope.getDeliveryTag()));
+                            long deliveryId = nextDeliveryId.incrementAndGet();
+                            deliveries.put(deliveryId, new Pair<>(getChannel(), envelope.getDeliveryTag()));
+                            Push.proceedNotification(new PushNotification(new String(body), deliveryId));
                         }
                     }); 
+                    // A channel the broker closes on its own (e.g. after a bad ack) leaves the connection up, so the
+                    // connection listeners never notice. Added only once consuming, so the failed attempts of the
+                    // retry below don't each trigger a reconnect.
+                    ch.addShutdownListener(cause -> {
+                        // Channel-level errors only: losing the connection is already reported by the connection listener.
+                        if (!cause.isInitiatedByApplication() && !cause.isHardError() && Push.cordovaWebView != null) {
+                            Log.e("RabbitMQ", "Receive channel closed: " + cause.getMessage());
+                            Push.cordovaWebView.sendJavascript("javascript:window.push.onConnectionLost()");
+                        }
+                    });
                 } catch (Exception ex) {
                     ex.printStackTrace();
                     if (this.receiveChannels == null) 
@@ -106,14 +125,24 @@ public class NotificationService {
 
     }
 
-    public void sendAck(long deliveryTag, String queueName) throws IOException {
-        Channel ch = this.receiveChannels.get("channel_" + queueName);
-        ch.basicAck(deliveryTag, false);
+    public void sendAck(long deliveryId, String queueName) throws IOException {
+        Pair<Channel, Long> d = deliveries.remove(deliveryId);
+        if (d == null || !d.first.isOpen()) {
+            // Its channel is gone: RabbitMQ has already requeued the message.
+            Log.e("RabbitMQ", "Skipping ack for stale delivery " + deliveryId);
+            return;
+        }
+        d.first.basicAck(d.second, false);
     }
 
-    public void sendReject(long deliveryTag, String queueName) throws IOException {
-        Channel ch = this.receiveChannels.get("channel_" + queueName);
-        ch.basicReject(deliveryTag, true);
+    public void sendReject(long deliveryId, String queueName) throws IOException {
+        Pair<Channel, Long> d = deliveries.remove(deliveryId);
+        if (d == null || !d.first.isOpen()) {
+            // Its channel is gone: RabbitMQ has already requeued the message.
+            Log.e("RabbitMQ", "Skipping reject for stale delivery " + deliveryId);
+            return;
+        }
+        d.first.basicReject(d.second, true);
     }
 
     public void sendMessage(String message, String exchange, String routingKey) throws IOException, TimeoutException {
